@@ -9,26 +9,28 @@
   * { box-sizing: border-box; }
   body { font-family: 'Fredoka', cursive, sans-serif; margin: 0; padding: 14px; height: 100dvh; width: 100vw; background: #fef9c3; display: flex; overflow: hidden; }
   .card { background: #fff; padding: 1.2rem; border-radius: 24px; border: 4px solid #1e293b; box-shadow: 6px 6px 0 #1e293b; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; position: relative; overflow: hidden; }
-  .top-bar { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-  #idea { font-size: clamp(1.3rem, 4vw, 2.2rem); font-weight: 700; color: #1e293b; flex: 1; text-align: left; }
+  .top-bar { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; z-index: 2; }
+  #idea { font-size: clamp(1.2rem, 3.8vw, 2.1rem); font-weight: 700; color: #1e293b; flex: 1; text-align: left; word-break: break-word; }
   .edit-btn, .add-btn { font-family: inherit; background: #38bdf8; color: #1e293b; border: 3px solid #1e293b; box-shadow: 0 4px 0 #1e293b; padding: 8px 14px; font-size: 1rem; font-weight: 700; border-radius: 12px; cursor: pointer; }
   .add-btn { background: #4ade80; box-shadow: 0 3px 0 #1e293b; }
-  .wheel-wrap { position: relative; display: flex; align-items: center; justify-content: center; flex: 1; width: 100%; min-height: 0; }
-  canvas { max-width: 100%; max-height: 100%; touch-action: none; }
+  .wheel-wrap { position: relative; display: flex; align-items: center; justify-content: center; flex: 1; width: 100%; min-height: 0; z-index: 2; }
+  canvas#wheel { max-width: 100%; max-height: 100%; touch-action: none; }
+  canvas#confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 15; }
   .pointer { position: absolute; top: 50%; transform: translateY(-50%); width: 0; height: 0; border-top: 18px solid transparent; border-bottom: 18px solid transparent; border-right: 32px solid #ef4444; filter: drop-shadow(-3px 3px 0 #1e293b); pointer-events: none; z-index: 5; }
-  .main-btn { font-family: inherit; background: #ff6b6b; color: #fff; border: 4px solid #1e293b; box-shadow: 0 6px 0 #1e293b; padding: 14px 28px; font-size: 1.5rem; font-weight: 700; border-radius: 18px; cursor: pointer; width: 100%; max-width: 360px; }
+  .main-btn { font-family: inherit; background: #ff6b6b; color: #fff; border: 4px solid #1e293b; box-shadow: 0 6px 0 #1e293b; padding: 14px 28px; font-size: 1.5rem; font-weight: 700; border-radius: 18px; cursor: pointer; width: 100%; max-width: 360px; z-index: 2; }
   .drawer { position: absolute; inset: 0; background: #fff; padding: 1.5rem; display: none; flex-direction: column; gap: 12px; z-index: 20; }
   .drawer.open { display: flex; }
   .drawer-header, .add-row, .idea-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .add-row input { font-family: inherit; flex: 1; padding: 10px 14px; font-size: 1rem; border: 3px solid #1e293b; border-radius: 12px; }
   .idea-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-  .idea-item { background: #f8fafc; border: 3px solid #1e293b; border-radius: 12px; padding: 8px 12px; font-weight: 600; color: #1e293b; }
+  .idea-item { background: #f8fafc; border: 3px solid #1e293b; border-radius: 12px; padding: 8px 12px; font-weight: 600; color: #1e293b; text-align: left; word-break: break-word; }
   .del-btn { font-family: inherit; background: #f87171; color: #fff; border: 2px solid #1e293b; border-radius: 8px; padding: 4px 10px; font-weight: 700; cursor: pointer; }
   .reset-btn { font-family: inherit; background: #e2e8f0; color: #1e293b; border: 3px solid #1e293b; border-radius: 12px; padding: 8px; font-weight: 700; cursor: pointer; }
 </style>
 </head>
 <body>
-<div class="card">
+<div class="card" id="card">
+  <canvas id="confetti"></canvas>
   <div class="top-bar">
     <div id="idea">Flick the wheel or tap Spin!</div>
     <button type="button" class="edit-btn" onclick="toggleDrawer()">Edit Ideas</button>
@@ -48,14 +50,81 @@
 <script>
 const defaults = ["Eat a strawberry", "Do a flip", "Drink water", "Draw a doodle", "5 jumping jacks", "Hum a song", "Stretch up high", "Blink fast 5s"];
 const colors = ["#ff6b6b", "#fbbf24", "#4ade80", "#38bdf8", "#a78bfa", "#f472b6", "#fb923c", "#2dd4bf"];
-let ideas = [...defaults], angle = 0, vel = 0, drag = false, lastA = 0, lastT = 0, spun = false;
+let ideas = [...defaults], angle = 0, vel = 0, drag = false, lastA = 0, lastT = 0, spun = false, lastSlice = -1;
 const canvas = document.getElementById("wheel"), ctx = canvas.getContext("2d");
+const cCanvas = document.getElementById("confetti"), cCtx = cCanvas.getContext("2d");
+let particles = [], audioCtx = null;
+
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+}
+
+function playTick() {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(650, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(180, audioCtx.currentTime + 0.035);
+  gain.gain.setValueAtTime(0.22, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.035);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + 0.035);
+}
+
+function playWin() {
+  if (!audioCtx) return;
+  [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    const t = audioCtx.currentTime + i * 0.08;
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(0.2, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + 0.25);
+  });
+}
+
+function launchConfetti() {
+  particles = [];
+  for (let i = 0; i < 90; i++) {
+    particles.push({
+      x: cCanvas.width / 2,
+      y: cCanvas.height * 0.45,
+      vx: (Math.random() - 0.5) * 14,
+      vy: (Math.random() - 0.8) * 14,
+      size: Math.random() * 8 + 5,
+      color: colors[i % colors.length],
+      rot: Math.random() * 360,
+      vRot: (Math.random() - 0.5) * 12
+    });
+  }
+}
+
+function updateConfetti() {
+  cCtx.clearRect(0, 0, cCanvas.width, cCanvas.height);
+  particles.forEach(p => {
+    p.x += p.vx; p.y += p.vy; p.vy += 0.35; p.rot += p.vRot;
+    cCtx.save();
+    cCtx.translate(p.x, p.y);
+    cCtx.rotate((p.rot * Math.PI) / 180);
+    cCtx.fillStyle = p.color;
+    cCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+    cCtx.restore();
+  });
+  particles = particles.filter(p => p.y < cCanvas.height + 20);
+}
 
 function resize() {
   const wrap = document.getElementById("wheelWrap");
   const size = Math.min(wrap.clientWidth, wrap.clientHeight, 440);
   canvas.width = canvas.height = size;
   document.getElementById("pointer").style.right = `calc(50% - ${size / 2 + 8}px)`;
+  const card = document.getElementById("card");
+  cCanvas.width = card.clientWidth; cCanvas.height = card.clientHeight;
   draw();
 }
 
@@ -67,69 +136,63 @@ function draw() {
     ctx.fillStyle = "#1e293b"; ctx.font = "bold 20px Fredoka, sans-serif"; ctx.textAlign = "center"; ctx.fillText("Add ideas!", c, c + 7); return;
   }
   const s = (Math.PI * 2) / ideas.length;
+  const maxTextWidth = r * 0.72;
   ideas.forEach((t, i) => {
     const a1 = angle + i * s, a2 = a1 + s;
     ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, r, a1, a2); ctx.closePath();
     ctx.fillStyle = colors[i % colors.length]; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = "#1e293b"; ctx.stroke();
     ctx.save(); ctx.translate(c, c); ctx.rotate(a1 + s / 2); ctx.textAlign = "right"; ctx.fillStyle = "#1e293b";
-    const fs = Math.max(12, Math.min(18, Math.floor(r / 10)));
+    let fs = Math.max(11, Math.min(18, Math.floor(r / 10)));
     ctx.font = `700 ${fs}px Fredoka, sans-serif`;
-    ctx.fillText(t.length > 16 ? t.slice(0, 15) + "…" : t, r - 18, fs / 3); ctx.restore();
+    while (ctx.measureText(t).width > maxTextWidth && fs > 8) {
+      fs--;
+      ctx.font = `700 ${fs}px Fredoka, sans-serif`;
+    }
+    ctx.fillText(t, r - 14, fs / 3, maxTextWidth);
+    ctx.restore();
   });
   ctx.beginPath(); ctx.arc(c, c, r * 0.14, 0, 7); ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = "#1e293b"; ctx.stroke();
 }
 
-function winner() {
-  if (!ideas.length) return "Add some ideas first!";
+function currentIndex() {
+  if (!ideas.length) return -1;
   const s = (Math.PI * 2) / ideas.length;
   const n = ((2 * Math.PI - (angle % (2 * Math.PI))) + 2 * Math.PI) % (2 * Math.PI);
-  return ideas[Math.floor(n / s) % ideas.length];
+  return Math.floor(n / s) % ideas.length;
+}
+
+function winner() {
+  const idx = currentIndex();
+  return idx === -1 ? "Add some ideas first!" : ideas[idx];
+}
+
+function checkTick() {
+  const idx = currentIndex();
+  if (idx !== -1 && idx !== lastSlice) {
+    lastSlice = idx;
+    playTick();
+  }
 }
 
 function loop() {
-  if (!drag && Math.abs(vel) > 0.001) { angle += vel; vel *= 0.985; spun = true; draw(); }
-  else if (!drag && spun) { vel = 0; spun = false; document.getElementById("idea").textContent = winner(); }
+  if (!drag && Math.abs(vel) > 0.001) {
+    angle += vel; vel *= 0.985; spun = true;
+    checkTick(); draw();
+  } else if (!drag && spun) {
+    vel = 0; spun = false;
+    document.getElementById("idea").textContent = winner();
+    playWin(); launchConfetti();
+  }
+  if (particles.length) updateConfetti();
   requestAnimationFrame(loop);
 }
 
-function buttonSpin() { if (ideas.length) { document.getElementById("idea").textContent = "Spinning..."; vel = 0.35 + Math.random() * 0.25; } }
+function buttonSpin() {
+  if (!ideas.length) return;
+  initAudio();
+  document.getElementById("idea").textContent = "Spinning...";
+  vel = 0.35 + Math.random() * 0.25;
+}
 
 function pAngle(e) {
   const b = canvas.getBoundingClientRect(), x = e.touches ? e.touches[0].clientX : e.clientX, y = e.touches ? e.touches[0].clientY : e.clientY;
-  return Math.atan2(y - (b.top + b.height / 2), x - (b.left + b.width / 2));
-}
-
-canvas.onmousedown = canvas.ontouchstart = e => { if (!ideas.length) return; drag = true; vel = 0; lastA = pAngle(e); lastT = performance.now(); };
-window.onmousemove = window.ontouchmove = e => {
-  if (!drag) return; if (e.cancelable) e.preventDefault();
-  const a = pAngle(e); let d = a - lastA;
-  if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2;
-  angle += d; const now = performance.now(); vel = (d / Math.max(8, now - lastT)) * 16; lastA = a; lastT = now; draw();
-};
-window.onmouseup = window.ontouchend = () => {
-  if (!drag) return; drag = false;
-  if (Math.abs(vel) > 0.02) document.getElementById("idea").textContent = "Spinning...";
-  else { vel = 0; document.getElementById("idea").textContent = winner(); }
-};
-
-function render() {
-  const list = document.getElementById("ideaList");
-  document.getElementById("count").textContent = ideas.length;
-  list.innerHTML = "";
-  ideas.forEach((t, i) => {
-    const row = document.createElement("div"); row.className = "idea-item";
-    const sp = document.createElement("span"); sp.textContent = t;
-    const bt = document.createElement("button"); bt.type = "button"; bt.className = "del-btn"; bt.textContent = "X";
-    bt.onclick = () => { ideas.splice(i, 1); render(); draw(); };
-    row.append(sp, bt); list.appendChild(row);
-  });
-}
-
-function addIdea() { const inp = document.getElementById("newIdea"), v = inp.value.trim(); if (v) { ideas.push(v); inp.value = ""; render(); draw(); } }
-function resetIdeas() { ideas = [...defaults]; render(); draw(); }
-function toggleDrawer() { document.getElementById("drawer").classList.toggle("open"); render(); draw(); }
-
-window.onresize = resize; render(); resize(); loop();
-</script>
-</body>
-</html>
