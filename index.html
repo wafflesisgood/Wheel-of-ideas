@@ -14,7 +14,8 @@
   .edit-btn, .add-btn { font-family: inherit; background: #38bdf8; color: #1e293b; border: 3px solid #1e293b; box-shadow: 0 4px 0 #1e293b; padding: 8px 14px; font-size: 1rem; font-weight: 700; border-radius: 12px; cursor: pointer; }
   .add-btn { background: #4ade80; box-shadow: 0 3px 0 #1e293b; }
   .wheel-wrap { position: relative; display: flex; align-items: center; justify-content: center; flex: 1; width: 100%; min-height: 0; z-index: 2; }
-  canvas#wheel { max-width: 100%; max-height: 100%; touch-action: none; }
+  canvas#wheel { max-width: 100%; max-height: 100%; touch-action: none; cursor: grab; }
+  canvas#wheel:active { cursor: grabbing; }
   canvas#confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 15; }
   .pointer { position: absolute; top: 50%; transform: translateY(-50%); width: 0; height: 0; border-top: 18px solid transparent; border-bottom: 18px solid transparent; border-right: 32px solid #ef4444; filter: drop-shadow(-3px 3px 0 #1e293b); pointer-events: none; z-index: 5; }
   .main-btn { font-family: inherit; background: #ff6b6b; color: #fff; border: 4px solid #1e293b; box-shadow: 0 6px 0 #1e293b; padding: 14px 28px; font-size: 1.5rem; font-weight: 700; border-radius: 18px; cursor: pointer; width: 100%; max-width: 360px; z-index: 2; }
@@ -47,6 +48,7 @@
     <button type="button" class="reset-btn" onclick="resetIdeas()">Restore Default Ideas</button>
   </div>
 </div>
+
 <script>
 const defaults = ["Eat a strawberry", "Do a flip", "Drink water", "Draw a doodle", "5 jumping jacks", "Hum a song", "Stretch up high", "Blink fast 5s"];
 const colors = ["#ff6b6b", "#fbbf24", "#4ade80", "#38bdf8", "#a78bfa", "#f472b6", "#fb923c", "#2dd4bf"];
@@ -65,9 +67,9 @@ function playTick() {
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
   osc.type = "triangle";
-  osc.frequency.setValueAtTime(650, audioCtx.currentTime);
-  osc.frequency.exponentialRampToValueAtTime(180, audioCtx.currentTime + 0.035);
-  gain.gain.setValueAtTime(0.22, audioCtx.currentTime);
+  osc.frequency.setValueAtTime(750, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.035);
+  gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
   gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.035);
   osc.connect(gain); gain.connect(audioCtx.destination);
   osc.start(); osc.stop(audioCtx.currentTime + 0.035);
@@ -195,4 +197,5 @@ function buttonSpin() {
 }
 
 function pAngle(e) {
-  const b = canvas.getBoundingClientRect(), x = e.touches ? e.touches[0].clientX : e.clientX, y = e.touches ? e.touches[0].clientY : e.clientY;
+  const b = canvas.getBoundingClientRect();
+  const x = e.touches ? e.touches[0].clientX : e.clientX;
